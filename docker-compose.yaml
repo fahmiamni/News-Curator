@@ -7,6 +7,12 @@ services:
     # This automatically loads your .env file
     env_file:
       - .env
+    # Automation settings (override via .env if needed)
+    environment:
+      - FETCH_INTERVAL_HOURS=${FETCH_INTERVAL_HOURS:-12}
+      - MAX_ARTICLE_AGE_DAYS=${MAX_ARTICLE_AGE_DAYS:-7}
+      - MAX_PER_SOURCE=${MAX_PER_SOURCE:-4}
+      - MAX_PER_CATEGORY=${MAX_PER_CATEGORY:-12}
     # Expose the Flask web port
     ports:
       - "5000:5000"

@@ -90,6 +90,19 @@
                         </svg>
                     </div>
                     <h1 class="text-xl font-bold text-gray-800 tracking-tight">News Curator</h1>
+                    <!-- Live badge: auto-fetch scheduler enabled -->
+                    <div class="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200" title="Auto-fetch enabled every {{ fetch_interval_hours }}h">
+                        <span class="relative flex h-2 w-2">
+                            <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                            <span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                        </span>
+                        <span class="text-[10px] font-bold text-emerald-600 uppercase tracking-wider">Live</span>
+                    </div>
+                    <span class="text-xs text-gray-400 hidden lg:inline">Updated
+                        <span id="last-updated-text" data-iso="{{ last_updated_iso }}"
+                              hx-get="/htmx/last-updated" hx-trigger="every 300s" hx-swap="outerHTML"
+                              class="text-gray-500 font-medium">{{ last_updated_display }}</span>
+                    </span>
                 </div>
                 
                 <button 
@@ -151,7 +164,7 @@
 
     <!-- News List -->
     <main class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pb-8">
-        <div id="news-list" hx-get="/htmx/news-list?filter={{ filter_type }}" hx-trigger="load, refresh">
+        <div id="news-list" hx-get="/htmx/news-list?filter={{ filter_type }}" hx-trigger="load, every 300s, refresh">
             {% include 'partials/news_list.html' %}
         </div>
     </main>
@@ -330,7 +343,10 @@
         }
 
         // ===================== Time Filter =====================
+        let currentTimeFilter = 'all';
+
         function filterByTime(period) {
+            currentTimeFilter = period;
             const now = new Date();
             let cutoff = null;
             if (period === 'daily') {
@@ -375,6 +391,30 @@
                 if (countEl) countEl.textContent = '(' + visible + '/' + total + ')';
             });
         }
+
+        // ===================== Last-Updated Ticker =====================
+        function tickLastUpdated() {
+            const el = document.getElementById('last-updated-text');
+            if (!el) return;
+            const iso = el.dataset.iso;
+            if (!iso) { el.textContent = 'never'; return; }
+            const diff = Math.floor((Date.now() - new Date(iso).getTime()) / 1000);
+            let txt;
+            if (diff < 45) txt = 'just now';
+            else if (diff < 3600) txt = Math.floor(diff / 60) + 'm ago';
+            else if (diff < 86400) txt = Math.floor(diff / 3600) + 'h ago';
+            else txt = Math.floor(diff / 86400) + 'd ago';
+            el.textContent = txt;
+        }
+        setInterval(tickLastUpdated, 30000);
+        document.addEventListener('DOMContentLoaded', tickLastUpdated);
+
+        // Re-apply the client-side time filter after auto/manual refresh swaps the list
+        document.body.addEventListener('htmx:afterSwap', function (evt) {
+            if (evt.detail.target && evt.detail.target.id === 'news-list') {
+                if (currentTimeFilter !== 'all') filterByTime(currentTimeFilter);
+            }
+        });
 
         // ===================== Update Button =====================
         const updateBtn = document.getElementById('update-btn');

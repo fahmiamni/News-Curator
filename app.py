@@ -1,6 +1,6 @@
 """Flask web application for News Curator."""
 from flask import Flask, render_template, jsonify, request
-from datetime import datetime, timedelta
+from datetime import datetime
 from collections import OrderedDict
 from typing import List
 import os
@@ -8,6 +8,8 @@ import os
 from fetcher import NewsFetcher
 from storage import NewsStorage
 from models import NewsArticle
+from scheduler import run_update_cycle, start_scheduler
+from config import FETCH_INTERVAL_HOURS
 import scraper
 
 app = Flask(__name__)
@@ -28,10 +30,6 @@ CATEGORY_COLORS = {
     "International": ("#607D8B", "white"),
     "Other": ("#95A5A6", "white"),
 }
-
-_last_fetch_time = None
-FETCH_COOLDOWN = timedelta(minutes=5)
-
 
 def get_category_color(category: str) -> tuple:
     return CATEGORY_COLORS.get(category, ("#95A5A6", "white"))
@@ -103,6 +101,18 @@ def group_articles_by_category(articles: list) -> OrderedDict:
     return result
 
 
+def get_last_updated_display() -> tuple:
+    """Returns (iso_timestamp, formatted_string) for the last storage update."""
+    iso = storage.get_last_updated()
+    if not iso:
+        return "", "never"
+    try:
+        dt = datetime.fromisoformat(iso)
+        return iso, dt.strftime("%d %b %Y, %H:%M")
+    except ValueError:
+        return "", "unknown"
+
+
 @app.route("/")
 def index():
     filter_type = request.args.get("filter", "all")
@@ -124,6 +134,9 @@ def index():
     local_count = sum(1 for a in articles if a.is_local)
     global_count = total_count - local_count
 
+    last_updated_iso, _ = get_last_updated_display()
+    last_updated_display = get_relative_time(last_updated_iso) if last_updated_iso else "never"
+
     return render_template(
         "index.html",
         category_groups=category_groups,
@@ -131,7 +144,9 @@ def index():
         total_count=total_count,
         local_count=local_count,
         global_count=global_count,
-        last_updated=datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        last_updated_iso=last_updated_iso,
+        last_updated_display=last_updated_display,
+        fetch_interval_hours=FETCH_INTERVAL_HOURS
     )
 
 
@@ -154,59 +169,13 @@ def api_news():
 
 @app.route("/api/update", methods=["POST"])
 def api_update():
-    global _last_fetch_time
-
     force = request.args.get("force", "false").lower() == "true"
 
-    if not force and _last_fetch_time is not None:
-        elapsed = datetime.now() - _last_fetch_time
-        if elapsed < FETCH_COOLDOWN:
-            remaining = int((FETCH_COOLDOWN - elapsed).total_seconds())
-            articles = storage.get_articles()
-            return jsonify({
-                "success": True,
-                "message": f"Recently updated — try again in {remaining}s (use ?force=true to bypass)",
-                "total": len(articles),
-                "new_count": 0,
-                "updated_count": 0,
-                "cooldown": True,
-            })
+    result = run_update_cycle(fetcher, storage, force=force)
 
-    try:
-        print("\n[Web] Update requested - fetching fresh news...")
-        new_articles = fetcher.fetch_all_news()
-
-        print(f"   Fetched {len(new_articles)} articles")
-        print(f"      - Local (Malaysia): {len([a for a in new_articles if a.is_local])}")
-        print(f"      - Global: {len([a for a in new_articles if not a.is_local])}")
-
-        existing_articles = storage.get_articles()
-        existing_urls = {a.url for a in existing_articles}
-        new_count = sum(1 for a in new_articles if a.url not in existing_urls)
-        updated_count = len(new_articles) - new_count
-
-        merged_articles = storage.merge_news(new_articles)
-
-        _last_fetch_time = datetime.now()
-
-        print(f"   Added {new_count} new, updated {updated_count} existing")
-        print(f"   Total articles in storage: {len(merged_articles)}")
-
-        return jsonify({
-            "success": True,
-            "message": f"Updated: {new_count} new, {updated_count} updated",
-            "total": len(merged_articles),
-            "new_count": new_count,
-            "updated_count": updated_count,
-        })
-    except Exception as e:
-        print(f"[ERROR] Update failed: {e}")
-        import traceback
-        traceback.print_exc()
-        return jsonify({
-            "success": False,
-            "error": str(e)
-        }), 500
+    if not result.get("success"):
+        return jsonify(result), 500
+    return jsonify(result)
 
 
 @app.route("/api/summarize", methods=["POST"])
@@ -266,6 +235,17 @@ def htmx_news_list():
     )
 
 
+@app.route("/htmx/last-updated")
+def htmx_last_updated():
+    iso = storage.get_last_updated()
+    display = get_relative_time(iso) if iso else "never"
+    return render_template(
+        "partials/last_updated.html",
+        last_updated_iso=iso or "",
+        last_updated_display=display
+    )
+
+
 @app.route("/htmx/stats")
 def htmx_stats():
     articles = storage.get_articles()
@@ -292,6 +272,12 @@ def run_web_app(host: str = "127.0.0.1", port: int = 5000, debug: bool = False):
     print("=" * 50)
 
     os.makedirs("templates/partials", exist_ok=True)
+
+    # Start background auto-fetch scheduler.
+    # Under Flask debug reloader, only the child process (WERKZEUG_RUN_MAIN) serves
+    # requests — start the scheduler there to avoid running it twice.
+    if not debug or os.environ.get("WERKZEUG_RUN_MAIN") == "true":
+        start_scheduler(fetcher, storage)
 
     app.run(host=host, port=port, debug=debug)
 
