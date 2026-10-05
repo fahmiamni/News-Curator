@@ -20,44 +20,90 @@
         .htmx-indicator {
             display: none;
         }
-        
-        /* Modal overlay */
-        .modal-overlay {
-            position: fixed;
-            inset: 0;
-            z-index: 100;
+
+        /* ===================== Two-pane shell ===================== */
+        .app-split {
             display: flex;
-            align-items: center;
-            justify-content: center;
-            background: rgba(0, 0, 0, 0.5);
-            backdrop-filter: blur(2px);
-            animation: fadeIn 0.15s ease-out;
+            height: calc(100vh - 3.5rem);
+            overflow: hidden;
+            background: #fff;
         }
-        .modal-card {
-            background: white;
-            border-radius: 16px;
-            box-shadow: 0 25px 50px -12px rgba(0,0,0,0.25);
-            width: 700px;
-            max-width: 100vw;
-            max-height: 85vh;
+        .sidebar {
+            flex: 0 0 auto;
+            width: 45%;
+            min-width: 380px;
+            max-width: 560px;
+            display: flex;
+            flex-direction: column;
+            border-right: 1px solid #E5E7EB;
+            background: #fff;
+        }
+        .sidebar-topbar {
+            flex: 0 0 auto;
+            background: #fff;
+        }
+        .sidebar-list {
+            flex: 1 1 auto;
+            min-height: 0;
             overflow-y: auto;
-            animation: scaleIn 0.15s ease-out;
+            padding: 4px 10px 24px;
         }
-        @keyframes fadeIn {
-            from { opacity: 0; }
-            to { opacity: 1; }
+        .preview-pane {
+            flex: 1 1 auto;
+            min-width: 0;
+            overflow-y: auto;
+            background: #fff;
         }
-        @keyframes scaleIn {
-            from { opacity: 0; transform: scale(0.95); }
-            to { opacity: 1; transform: scale(1); }
+        .app-split.sidebar-hidden .sidebar { display: none; }
+
+        /* News rows */
+        .news-row {
+            border-radius: 10px;
+            cursor: pointer;
+            transition: background-color 0.15s ease;
         }
+        .news-row:hover { background: #F9FAFB; }
+        .news-row.selected { background: #EEF2FF; }
+
+        /* Chips */
+        .chip {
+            display: inline-flex;
+            align-items: center;
+            padding: 6px 12px;
+            border-radius: 8px;
+            background: #F9FAFB;
+            border: 1px solid #E5E7EB;
+            font-size: 13px;
+            color: #374151;
+        }
+
+        @media (max-width: 767px) {
+            .app-split { display: block; height: auto; overflow: visible; }
+            .sidebar { width: 100%; min-width: 0; max-width: none; }
+            .sidebar-list { overflow: visible; }
+            .sidebar-topbar {
+                position: sticky;
+                top: 56px;
+                z-index: 30;
+                box-shadow: 0 1px 0 #F3F4F6;
+            }
+            .preview-pane { display: none; }
+            .app-split.preview-open .preview-pane {
+                display: block;
+                position: fixed;
+                inset: 0;
+                z-index: 70;
+                width: 100%;
+                overflow-y: auto;
+            }
+        }
+
         /* Pulse animation for button when processing */
         @keyframes pulse-ring {
             0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
             70% { box-shadow: 0 0 0 12px rgba(16, 185, 129, 0); }
             100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
         }
-        
         .pulse-animation {
             animation: pulse-ring 1.5s cubic-bezier(0.4, 0, 0.6, 1) infinite !important;
             opacity: 0.9;
@@ -81,7 +127,7 @@
 <body class="min-h-screen">
     <!-- Header -->
     <header class="bg-white border-b border-gray-200 sticky top-0 z-50">
-        <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="px-4 sm:px-6">
             <div class="flex items-center justify-between h-14">
                 <div class="flex items-center gap-3">
                     <div class="w-10 h-10 bg-gradient-to-br from-blue-500 to-blue-600 rounded-xl flex items-center justify-center shadow-lg shadow-blue-500/30">
@@ -104,11 +150,11 @@
                               class="text-gray-500 font-medium">{{ last_updated_display }}</span>
                     </span>
                 </div>
-                
-                <button 
+
+                <button
                     type="button"
                     id="update-btn"
-                    hx-post="/api/update" 
+                    hx-post="/api/update"
                     hx-swap="none"
                     class="group relative inline-flex items-center gap-2 px-5 py-2.5 bg-emerald-500 hover:bg-emerald-600 active:scale-95 text-white text-sm font-semibold rounded-lg transition-all duration-200 shadow-lg shadow-emerald-500/30 hover:shadow-emerald-500/40">
                     <!-- Loading state -->
@@ -131,49 +177,83 @@
         </div>
     </header>
 
-    <!-- Filter Tabs -->
-    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
-        <div class="flex gap-2 bg-white p-1.5 rounded-xl shadow-sm border border-gray-100 w-fit">
-            <a href="/?filter=all" 
-               class="px-5 py-2 rounded-lg text-sm font-semibold transition-all duration-200 {% if filter_type == 'all' %}bg-blue-500 text-white shadow-md shadow-blue-500/25{% else %}text-gray-600 hover:bg-gray-50{% endif %}">
-                All News
-            </a>
-            <a href="/?filter=local" 
-               class="px-5 py-2 rounded-lg text-sm font-semibold transition-all duration-200 {% if filter_type == 'local' %}bg-blue-500 text-white shadow-md shadow-blue-500/25{% else %}text-gray-600 hover:bg-gray-50{% endif %}">
-                Malaysia
-            </a>
-            <a href="/?filter=global" 
-               class="px-5 py-2 rounded-lg text-sm font-semibold transition-all duration-200 {% if filter_type == 'global' %}bg-blue-500 text-white shadow-md shadow-blue-500/25{% else %}text-gray-600 hover:bg-gray-50{% endif %}">
-                Global
-            </a>
-        </div>
-    </div>
-
-    <!-- Time Filter -->
-    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pb-2">
-        <div class="flex items-center gap-2">
-            <span class="text-xs text-gray-400 font-medium">Time:</span>
-            <div class="flex gap-1 bg-gray-50 p-1 rounded-lg border border-gray-100">
-                <button onclick="filterByTime('all')" id="tf-all" class="tf-btn px-3 py-1.5 rounded-md text-xs font-medium transition-all duration-200 bg-blue-500 text-white shadow-sm">All</button>
-                <button onclick="filterByTime('daily')" id="tf-daily" class="tf-btn px-3 py-1.5 rounded-md text-xs font-medium transition-all duration-200 text-gray-500 hover:text-gray-700 hover:bg-white">Daily</button>
-                <button onclick="filterByTime('weekly')" id="tf-weekly" class="tf-btn px-3 py-1.5 rounded-md text-xs font-medium transition-all duration-200 text-gray-500 hover:text-gray-700 hover:bg-white">Weekly</button>
-                <button onclick="filterByTime('monthly')" id="tf-monthly" class="tf-btn px-3 py-1.5 rounded-md text-xs font-medium transition-all duration-200 text-gray-500 hover:text-gray-700 hover:bg-white">Monthly</button>
+    <!-- Two-pane layout -->
+    <div class="app-split" id="app-split">
+        <!-- Sidebar -->
+        <aside class="sidebar" id="sidebar">
+            <!-- Top bar: filter pill + search + collapse -->
+            <div class="sidebar-topbar">
+                <div class="flex items-center gap-1.5 px-4 pt-3 pb-2">
+                    <div class="relative" id="filter-menu-wrap">
+                        <button id="filter-btn" onclick="toggleFilterMenu(event)"
+                                class="flex items-center gap-1.5 px-4 py-2 bg-blue-500 hover:bg-blue-600 text-white text-sm font-semibold rounded-lg shadow-md shadow-blue-500/25 transition-all">
+                            <span id="filter-label">{{ {'all': 'All News', 'local': 'Malaysia', 'global': 'Global'}.get(filter_type, 'All News') }}</span>
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
+                            </svg>
+                        </button>
+                        <div id="filter-menu" class="hidden absolute left-0 top-full mt-1.5 w-44 bg-white rounded-xl shadow-xl border border-gray-100 py-1 z-40">
+                            <a href="/?filter=all" class="block px-4 py-2 text-sm {% if filter_type == 'all' %}bg-blue-50 text-blue-600 font-semibold{% else %}text-gray-600 hover:bg-gray-50{% endif %}">All News</a>
+                            <a href="/?filter=local" class="block px-4 py-2 text-sm {% if filter_type == 'local' %}bg-blue-50 text-blue-600 font-semibold{% else %}text-gray-600 hover:bg-gray-50{% endif %}">Malaysia</a>
+                            <a href="/?filter=global" class="block px-4 py-2 text-sm {% if filter_type == 'global' %}bg-blue-50 text-blue-600 font-semibold{% else %}text-gray-600 hover:bg-gray-50{% endif %}">Global</a>
+                        </div>
+                    </div>
+                    <button onclick="toggleSearch()" id="search-toggle" title="Search"
+                            class="p-2 rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-700 transition-colors">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                        </svg>
+                    </button>
+                    <div class="flex-1"></div>
+                    <button onclick="toggleSidebar()" title="Collapse panel"
+                            class="hidden md:block p-2 rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-700 transition-colors">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 5H5m14 0a2 2 0 012 2v10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2m0 0v14"/>
+                        </svg>
+                    </button>
+                </div>
+                <!-- Search input (toggled) -->
+                <div id="search-row" class="hidden px-4 pb-2">
+                    <input id="search-input" type="text" placeholder="Search news..." oninput="applyFilters()" autocomplete="off"
+                           class="w-full px-3 py-2 text-sm rounded-lg border border-gray-200 bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-200 focus:border-blue-300 transition-all">
+                </div>
+                <!-- Time filter -->
+                <div class="flex items-center gap-2 px-4 pb-2">
+                    <span class="text-xs text-gray-400 font-medium">Time:</span>
+                    <div class="flex gap-1 bg-gray-50 p-1 rounded-lg border border-gray-100">
+                        <button onclick="filterByTime('all')" id="tf-all" class="tf-btn px-3 py-1.5 rounded-md text-xs font-medium transition-all duration-200 bg-blue-500 text-white shadow-sm">All</button>
+                        <button onclick="filterByTime('daily')" id="tf-daily" class="tf-btn px-3 py-1.5 rounded-md text-xs font-medium transition-all duration-200 text-gray-500 hover:text-gray-700 hover:bg-white">Daily</button>
+                        <button onclick="filterByTime('weekly')" id="tf-weekly" class="tf-btn px-3 py-1.5 rounded-md text-xs font-medium transition-all duration-200 text-gray-500 hover:text-gray-700 hover:bg-white">Weekly</button>
+                        <button onclick="filterByTime('monthly')" id="tf-monthly" class="tf-btn px-3 py-1.5 rounded-md text-xs font-medium transition-all duration-200 text-gray-500 hover:text-gray-700 hover:bg-white">Monthly</button>
+                    </div>
+                </div>
             </div>
-        </div>
+
+            <!-- News List -->
+            <div id="news-list" class="sidebar-list"
+                 hx-get="/htmx/news-list?filter={{ filter_type }}" hx-trigger="load, every 300s, refresh">
+                {% include 'partials/news_list.html' %}
+            </div>
+        </aside>
+
+        <!-- Preview pane -->
+        <section class="preview-pane" id="preview-pane">
+            <div id="preview-content">
+                <div class="h-full min-h-[60vh] flex flex-col items-center justify-center text-center px-6">
+                    <div class="w-16 h-16 rounded-2xl bg-gray-100 flex items-center justify-center mb-4">
+                        <svg class="w-8 h-8 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z"/>
+                        </svg>
+                    </div>
+                    <h3 class="text-base font-semibold text-gray-700">Select an article to preview</h3>
+                    <p class="text-sm text-gray-400 mt-1">Click any news item on the left to see its preview here.</p>
+                </div>
+            </div>
+        </section>
     </div>
-
-    <!-- News List -->
-    <main class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pb-8">
-        <div id="news-list" hx-get="/htmx/news-list?filter={{ filter_type }}" hx-trigger="load, every 300s, refresh">
-            {% include 'partials/news_list.html' %}
-        </div>
-    </main>
-
-    <!-- Modal -->
-    <div id="modal-container"></div>
 
     <!-- Toast Notification -->
-    <div id="toast" class="fixed bottom-6 right-6 transform translate-y-20 opacity-0 transition-all duration-300 z-50">
+    <div id="toast" class="fixed bottom-6 right-6 transform translate-y-20 opacity-0 transition-all duration-300 z-[90]">
         <div id="toast-content" class="px-6 py-3 rounded-xl shadow-2xl flex items-center gap-3">
             <span id="toast-icon"></span>
             <span id="toast-message" class="font-medium text-sm"></span>
@@ -187,7 +267,7 @@
             const content = document.getElementById('toast-content');
             const icon = document.getElementById('toast-icon');
             const msg = document.getElementById('toast-message');
-            
+
             if (type === 'success') {
                 content.className = 'px-6 py-3 rounded-xl shadow-2xl flex items-center gap-3 bg-emerald-500 text-white';
                 icon.innerHTML = '<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>';
@@ -195,16 +275,112 @@
                 content.className = 'px-6 py-3 rounded-xl shadow-2xl flex items-center gap-3 bg-red-500 text-white';
                 icon.innerHTML = '<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>';
             }
-            
+
             msg.textContent = message;
             toast.classList.remove('translate-y-20', 'opacity-0');
-            
+
             setTimeout(() => {
                 toast.classList.add('translate-y-20', 'opacity-0');
             }, 3000);
         }
 
-        // ===================== Modal =====================
+        // ===================== Category Expand/Collapse =====================
+        function toggleCategory(id, btn) {
+            const el = document.getElementById(id);
+            if (!el) return;
+            const isHidden = el.classList.contains('hidden');
+            el.classList.toggle('hidden');
+            if (isHidden) {
+                btn.textContent = 'Show fewer \u2191';
+            } else {
+                const total = el.children.length + 5;
+                btn.textContent = `Show all ${total} articles \u2193`;
+            }
+        }
+
+        // ===================== Filter Dropdown =====================
+        function toggleFilterMenu(e) {
+            e.stopPropagation();
+            document.getElementById('filter-menu').classList.toggle('hidden');
+        }
+        document.addEventListener('click', function (e) {
+            const wrap = document.getElementById('filter-menu-wrap');
+            const menu = document.getElementById('filter-menu');
+            if (wrap && menu && !wrap.contains(e.target)) menu.classList.add('hidden');
+        });
+
+        // ===================== Search =====================
+        function toggleSearch() {
+            const row = document.getElementById('search-row');
+            const input = document.getElementById('search-input');
+            row.classList.toggle('hidden');
+            if (!row.classList.contains('hidden')) {
+                input.focus();
+            } else {
+                input.value = '';
+                applyFilters();
+            }
+        }
+
+        // ===================== Sidebar Collapse =====================
+        function toggleSidebar() {
+            document.getElementById('app-split').classList.toggle('sidebar-hidden');
+        }
+
+        // ===================== Selection + Preview =====================
+        let currentSelectedId = null;
+        let previewEmptyHTML = null;
+
+        document.addEventListener('DOMContentLoaded', () => {
+            previewEmptyHTML = document.getElementById('preview-content').innerHTML;
+        });
+
+        function selectArticle(el) {
+            currentSelectedId = el.dataset.id;
+            document.querySelectorAll('.news-row.selected').forEach(r => r.classList.remove('selected'));
+            el.classList.add('selected');
+
+            fetch('/htmx/article-preview?id=' + encodeURIComponent(el.dataset.id))
+                .then(r => {
+                    if (!r.ok) throw new Error('HTTP ' + r.status);
+                    return r.text();
+                })
+                .then(html => {
+                    const content = document.getElementById('preview-content');
+                    content.innerHTML = html;
+                    document.getElementById('preview-pane').scrollTop = 0;
+                    document.getElementById('app-split').classList.add('preview-open');
+                })
+                .catch(() => showToast('Failed to load preview', 'error'));
+        }
+
+        function closePreview() {
+            document.getElementById('app-split').classList.remove('preview-open');
+            if (window.innerWidth >= 768) {
+                document.getElementById('preview-content').innerHTML = previewEmptyHTML;
+                document.querySelectorAll('.news-row.selected').forEach(r => r.classList.remove('selected'));
+                currentSelectedId = null;
+            }
+        }
+
+        function copyPreviewLink() {
+            const card = document.getElementById('preview-card');
+            if (!card) return;
+            const url = card.dataset.url;
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(url)
+                    .then(() => showToast('Link copied to clipboard', 'success'))
+                    .catch(() => showToast('Could not copy link', 'error'));
+            } else {
+                showToast('Clipboard not available', 'error');
+            }
+        }
+
+        document.addEventListener('keydown', e => {
+            if (e.key === 'Escape') closePreview();
+        });
+
+        // ===================== Summarize =====================
         const CATEGORY_EMOJI = {
             'Politics': '\u{1F3DB}\uFE0F',
             'Crime': '\u{1F6A8}',
@@ -219,78 +395,15 @@
             'Other': '\u{1F4F0}',
         };
 
-        function openModal(el) {
-            const id = el.dataset.id;
-            const url = el.dataset.url;
-            const title = el.dataset.title;
-            const source = el.dataset.source;
-            const category = el.dataset.category || 'Other';
-
-            const container = document.getElementById('modal-container');
-            container.innerHTML = `
-                <div class="modal-overlay" onclick="if(event.target===this)closeModal()">
-                    <div class="modal-card p-5" role="dialog" data-category="${escapeHtml(category)}">
-                        <!-- Header -->
-                        <div class="flex items-start justify-between gap-4 mb-4">
-                            <h2 class="text-base font-semibold text-gray-800 leading-snug flex-1 min-w-0">${escapeHtml(title)}</h2>
-                            <button onclick="closeModal()" class="text-gray-400 hover:text-gray-600 flex-shrink-0 p-1 -m-1 rounded-lg hover:bg-gray-100 transition-colors">
-                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-                            </button>
-                        </div>
-
-                        <!-- Source -->
-                        <div class="text-xs text-gray-400 mb-4">${escapeHtml(source)}</div>
-
-                        <!-- Action Buttons -->
-                        <div class="flex flex-col gap-2 mb-4">
-                            <button id="summarize-btn" onclick="summarizeArticle('${id}')"
-                                class="flex items-center gap-3 px-4 py-3 rounded-xl bg-blue-50 hover:bg-blue-100 active:scale-[0.98] border border-blue-200 text-blue-700 text-sm font-medium transition-all">
-                                <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
-                                </svg>
-                                <span class="flex-1 text-left">Summarize this news</span>
-                                <svg class="w-4 h-4 flex-shrink-0 summarize-arrow" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
-                            </button>
-                            <a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer"
-                                class="flex items-center gap-3 px-4 py-3 rounded-xl bg-gray-50 hover:bg-gray-100 active:scale-[0.98] border border-gray-200 text-gray-600 text-sm font-medium transition-all">
-                                <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/>
-                                </svg>
-                                <span class="flex-1 text-left">Open source article</span>
-                                <svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
-                            </a>
-                        </div>
-
-                        <!-- Summary Result -->
-                        <div id="summary-result" class="hidden"></div>
-                    </div>
-                </div>
-            `;
-
-            document.addEventListener('keydown', modalKeyHandler);
-        }
-
-        function closeModal() {
-            const container = document.getElementById('modal-container');
-            container.innerHTML = '';
-            document.removeEventListener('keydown', modalKeyHandler);
-        }
-
-        function modalKeyHandler(e) {
-            if (e.key === 'Escape') closeModal();
-        }
-
-        function summarizeArticle(articleId) {
-            const btn = document.getElementById('summarize-btn');
-            const resultDiv = document.getElementById('summary-result');
-            const arrow = btn.querySelector('.summarize-arrow');
-            const cat = btn.closest('.modal-card')?.dataset.category || 'Other';
+        function summarizeArticle(btn) {
+            const articleId = btn.dataset.id;
+            const cat = btn.dataset.category || 'Other';
             const emoji = CATEGORY_EMOJI[cat] || CATEGORY_EMOJI['Other'];
+            const resultDiv = document.getElementById('summary-result');
 
             // Show loading
             btn.disabled = true;
             btn.classList.add('opacity-70', 'cursor-not-allowed');
-            arrow.classList.add('animate-pulse');
             resultDiv.className = 'mt-3 p-4 rounded-xl bg-gray-50 border border-gray-100';
             resultDiv.innerHTML = '<div class="flex items-center gap-3"><svg class="w-4 h-4 animate-spin text-blue-500" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg><span class="text-sm text-gray-500">Generating summary...</span></div>';
             resultDiv.classList.remove('hidden');
@@ -309,56 +422,85 @@
                     const label = data.cached ? 'Summary (cached)' : 'Summary';
                     resultDiv.innerHTML = `<div class="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2">${label}</div><div class="text-sm text-gray-700 leading-relaxed">${emoji} ${html}</div>`;
                 } else {
-                    resultDiv.innerHTML = `<div class="text-sm text-red-600">${escapeHtml(data.error || 'Failed to generate summary')}</div>`;
+                    resultDiv.innerHTML = `<div class="text-sm text-red-600">${data.error || 'Failed to generate summary'}</div>`;
                 }
             })
             .catch(err => {
-                resultDiv.innerHTML = `<div class="text-sm text-red-600">Network error: ${escapeHtml(err.message)}</div>`;
+                resultDiv.innerHTML = `<div class="text-sm text-red-600">Network error: ${err.message}</div>`;
             })
             .finally(() => {
                 btn.disabled = false;
                 btn.classList.remove('opacity-70', 'cursor-not-allowed');
-                arrow.classList.remove('animate-pulse');
             });
         }
 
-        function escapeHtml(str) {
-            const div = document.createElement('div');
-            div.textContent = str;
-            return div.innerHTML;
-        }
-
-        // ===================== Category Expand/Collapse =====================
-        function toggleCategory(id, btn) {
-            const el = document.getElementById(id);
-            if (!el) return;
-            const isHidden = el.classList.contains('hidden');
-            el.classList.toggle('hidden');
-            if (isHidden) {
-                btn.textContent = btn.textContent.replace('Show all', 'Hide').replace(' ▾', ' ▴');
-            } else {
-                const total = el.children.length + 5;
-                btn.textContent = `Show all ${total} articles ▾`;
-            }
-        }
-
-        // ===================== Time Filter =====================
+        // ===================== Time Filter + Search =====================
         let currentTimeFilter = 'all';
+
+        function computeCutoff(period) {
+            const now = new Date();
+            if (period === 'daily') {
+                const c = new Date(now);
+                c.setDate(c.getDate() - 1);
+                return c;
+            }
+            if (period === 'weekly') {
+                const c = new Date(now);
+                c.setDate(c.getDate() - 7);
+                return c;
+            }
+            if (period === 'monthly') {
+                const c = new Date(now);
+                c.setMonth(c.getMonth() - 1);
+                return c;
+            }
+            return null;
+        }
+
+        function applyFilters() {
+            const cutoff = computeCutoff(currentTimeFilter);
+            const searchInput = document.getElementById('search-input');
+            const q = searchInput ? searchInput.value.toLowerCase().trim() : '';
+
+            document.querySelectorAll('.news-row').forEach(row => {
+                const dateStr = row.dataset.date;
+                let dateOk = true;
+                if (dateStr && cutoff) dateOk = new Date(dateStr) >= cutoff;
+                let textOk = true;
+                if (q) {
+                    const hay = (row.dataset.title + ' ' + (row.dataset.source || '') + ' ' + (row.dataset.location || '')).toLowerCase();
+                    textOk = hay.includes(q);
+                }
+                row.style.display = (dateOk && textOk) ? '' : 'none';
+            });
+
+            // While filtering, expand all categories and hide toggle buttons; restore when cleared
+            const filtering = currentTimeFilter !== 'all' || q;
+            document.querySelectorAll('.hidden-articles').forEach(el => {
+                el.classList.toggle('hidden', !filtering);
+            });
+            document.querySelectorAll('.category-section > button').forEach(btn => {
+                if (filtering) {
+                    btn.dataset.label = btn.textContent;
+                    btn.classList.add('hidden');
+                } else if (btn.dataset.label) {
+                    btn.textContent = btn.dataset.label;
+                    btn.classList.remove('hidden');
+                }
+            });
+
+            // Update category counts (after expansion so offsetParent is accurate)
+            document.querySelectorAll('.category-section').forEach(sec => {
+                const visible = [...sec.querySelectorAll('.news-row')].filter(r => r.offsetParent !== null).length;
+                const countEl = sec.querySelector('.cat-count');
+                if (!countEl) return;
+                const total = countEl.dataset.total;
+                countEl.textContent = filtering ? `(${visible}/${total})` : `(${total})`;
+            });
+        }
 
         function filterByTime(period) {
             currentTimeFilter = period;
-            const now = new Date();
-            let cutoff = null;
-            if (period === 'daily') {
-                cutoff = new Date(now);
-                cutoff.setDate(cutoff.getDate() - 1);
-            } else if (period === 'weekly') {
-                cutoff = new Date(now);
-                cutoff.setDate(cutoff.getDate() - 7);
-            } else if (period === 'monthly') {
-                cutoff = new Date(now);
-                cutoff.setMonth(cutoff.getMonth() - 1);
-            }
 
             // Update button states
             document.querySelectorAll('.tf-btn').forEach(btn => {
@@ -371,25 +513,7 @@
                 activeBtn.classList.remove('text-gray-500');
             }
 
-            // Filter articles
-            document.querySelectorAll('.news-row').forEach(row => {
-                const dateStr = row.dataset.date;
-                if (!dateStr) { row.style.display = ''; return; }
-                const rowDate = new Date(dateStr);
-                if (period === 'all' || !cutoff || rowDate >= cutoff) {
-                    row.style.display = '';
-                } else {
-                    row.style.display = 'none';
-                }
-            });
-
-            // Update category counts
-            document.querySelectorAll('.category-section').forEach(sec => {
-                const visible = sec.querySelectorAll('.news-row:not([style*="display: none"])').length;
-                const countEl = sec.querySelector('.cat-count');
-                const total = countEl ? countEl.dataset.total : '?';
-                if (countEl) countEl.textContent = '(' + visible + '/' + total + ')';
-            });
+            applyFilters();
         }
 
         // ===================== Last-Updated Ticker =====================
@@ -409,10 +533,15 @@
         setInterval(tickLastUpdated, 30000);
         document.addEventListener('DOMContentLoaded', tickLastUpdated);
 
-        // Re-apply the client-side time filter after auto/manual refresh swaps the list
+        // Re-apply selection and client-side filters after auto/manual refresh swaps the list
         document.body.addEventListener('htmx:afterSwap', function (evt) {
             if (evt.detail.target && evt.detail.target.id === 'news-list') {
-                if (currentTimeFilter !== 'all') filterByTime(currentTimeFilter);
+                if (currentSelectedId) {
+                    const safeId = (window.CSS && CSS.escape) ? CSS.escape(currentSelectedId) : currentSelectedId;
+                    const row = document.querySelector('.news-row[data-id="' + safeId + '"]');
+                    if (row) row.classList.add('selected');
+                }
+                applyFilters();
             }
         });
 
@@ -420,7 +549,7 @@
         const updateBtn = document.getElementById('update-btn');
         const loadingContent = updateBtn.querySelector('.loading-content');
         const defaultContent = updateBtn.querySelector('.default-content');
-        
+
         document.body.addEventListener('htmx:beforeRequest', function(evt) {
             if (evt.detail.elt.id === 'update-btn') {
                 defaultContent.classList.add('hidden');
@@ -431,7 +560,7 @@
                 updateBtn.style.pointerEvents = 'none';
             }
         });
-        
+
         document.body.addEventListener('htmx:afterRequest', function(evt) {
             if (evt.detail.elt.id === 'update-btn') {
                 defaultContent.classList.remove('hidden');
@@ -440,7 +569,7 @@
                 loadingContent.classList.remove('flex');
                 updateBtn.classList.remove('pulse-animation');
                 updateBtn.style.pointerEvents = 'auto';
-                
+
                 if (evt.detail.successful) {
                     htmx.trigger('#news-list', 'refresh');
                     try {

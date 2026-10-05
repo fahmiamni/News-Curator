@@ -235,6 +235,16 @@ def htmx_news_list():
     )
 
 
+@app.route("/htmx/article-preview")
+def htmx_article_preview():
+    article_id = request.args.get("id", "")
+    articles = storage.get_articles()
+    article = next((a for a in articles if a.id == article_id), None)
+    if not article:
+        return render_template("partials/preview.html", a=None)
+    return render_template("partials/preview.html", a=format_article_for_template(article))
+
+
 @app.route("/htmx/last-updated")
 def htmx_last_updated():
     iso = storage.get_last_updated()
