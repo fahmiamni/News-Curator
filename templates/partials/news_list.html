@@ -40,7 +40,7 @@
 {% if category_groups %}
 <div class="space-y-6 pb-8">
     {% for category, cat_articles in category_groups.items() %}
-    <div class="category-section" data-total="{{ cat_articles|length }}">
+    <div class="category-section" data-total="{{ cat_articles|length }}" data-category="{{ category }}">
         <!-- Category Header -->
         <div class="flex items-center gap-2 px-3 pb-2">
             <span class="w-1 h-4 rounded-full flex-shrink-0" style="background-color: {{ cat_articles[0].category_bg }}"></span>

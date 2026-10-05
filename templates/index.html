@@ -29,10 +29,9 @@
             background: #fff;
         }
         .sidebar {
-            flex: 0 0 auto;
-            width: 45%;
-            min-width: 380px;
-            max-width: 560px;
+            flex: 1 1 0;
+            width: 50%;
+            min-width: 0;
             display: flex;
             flex-direction: column;
             border-right: 1px solid #E5E7EB;
@@ -49,7 +48,8 @@
             padding: 4px 10px 24px;
         }
         .preview-pane {
-            flex: 1 1 auto;
+            flex: 1 1 0;
+            width: 50%;
             min-width: 0;
             overflow-y: auto;
             background: #fff;
@@ -76,6 +76,10 @@
             font-size: 13px;
             color: #374151;
         }
+
+        /* Category chips: scrollable but no visible scrollbar */
+        #category-chips { scrollbar-width: none; }
+        #category-chips::-webkit-scrollbar { display: none; }
 
         @media (max-width: 767px) {
             .app-split { display: block; height: auto; overflow: visible; }
@@ -217,15 +221,10 @@
                     <input id="search-input" type="text" placeholder="Search news..." oninput="applyFilters()" autocomplete="off"
                            class="w-full px-3 py-2 text-sm rounded-lg border border-gray-200 bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-200 focus:border-blue-300 transition-all">
                 </div>
-                <!-- Time filter -->
+                <!-- Category filter -->
                 <div class="flex items-center gap-2 px-4 pb-2">
-                    <span class="text-xs text-gray-400 font-medium">Time:</span>
-                    <div class="flex gap-1 bg-gray-50 p-1 rounded-lg border border-gray-100">
-                        <button onclick="filterByTime('all')" id="tf-all" class="tf-btn px-3 py-1.5 rounded-md text-xs font-medium transition-all duration-200 bg-blue-500 text-white shadow-sm">All</button>
-                        <button onclick="filterByTime('daily')" id="tf-daily" class="tf-btn px-3 py-1.5 rounded-md text-xs font-medium transition-all duration-200 text-gray-500 hover:text-gray-700 hover:bg-white">Daily</button>
-                        <button onclick="filterByTime('weekly')" id="tf-weekly" class="tf-btn px-3 py-1.5 rounded-md text-xs font-medium transition-all duration-200 text-gray-500 hover:text-gray-700 hover:bg-white">Weekly</button>
-                        <button onclick="filterByTime('monthly')" id="tf-monthly" class="tf-btn px-3 py-1.5 rounded-md text-xs font-medium transition-all duration-200 text-gray-500 hover:text-gray-700 hover:bg-white">Monthly</button>
-                    </div>
+                    <span class="text-xs text-gray-400 font-medium flex-shrink-0">Category:</span>
+                    <div id="category-chips" class="flex gap-1 flex-1 overflow-x-auto py-0.5"></div>
                 </div>
             </div>
 
@@ -333,6 +332,7 @@
 
         document.addEventListener('DOMContentLoaded', () => {
             previewEmptyHTML = document.getElementById('preview-content').innerHTML;
+            buildCategoryChips();
         });
 
         function selectArticle(el) {
@@ -434,48 +434,80 @@
             });
         }
 
-        // ===================== Time Filter + Search =====================
-        let currentTimeFilter = 'all';
+        // ===================== Category Filter + Search =====================
+        let currentCategory = 'all';
 
-        function computeCutoff(period) {
-            const now = new Date();
-            if (period === 'daily') {
-                const c = new Date(now);
-                c.setDate(c.getDate() - 1);
-                return c;
+        function buildCategoryChips() {
+            const wrap = document.getElementById('category-chips');
+            if (!wrap) return;
+            const cats = [...new Set(
+                [...document.querySelectorAll('.category-section')]
+                    .map(s => s.dataset.category)
+                    .filter(Boolean)
+            )];
+            if (currentCategory !== 'all' && !cats.includes(currentCategory)) {
+                currentCategory = 'all';
             }
-            if (period === 'weekly') {
-                const c = new Date(now);
-                c.setDate(c.getDate() - 7);
-                return c;
-            }
-            if (period === 'monthly') {
-                const c = new Date(now);
-                c.setMonth(c.getMonth() - 1);
-                return c;
-            }
-            return null;
+            const mkChip = (label, cat) => {
+                const b = document.createElement('button');
+                b.className = 'cat-btn whitespace-nowrap px-3 py-1.5 rounded-md text-xs font-medium transition-all duration-200';
+                b.textContent = label;
+                b.dataset.cat = cat;
+                b.onclick = () => filterByCategory(cat);
+                return b;
+            };
+            wrap.innerHTML = '';
+            wrap.appendChild(mkChip('All', 'all'));
+            cats.forEach(c => wrap.appendChild(mkChip(c, c)));
+            updateChipStates();
+        }
+
+        function updateChipStates() {
+            document.querySelectorAll('.cat-btn').forEach(btn => {
+                const active = btn.dataset.cat === currentCategory;
+                btn.classList.toggle('bg-blue-500', active);
+                btn.classList.toggle('text-white', active);
+                btn.classList.toggle('shadow-sm', active);
+                btn.classList.toggle('text-gray-500', !active);
+                btn.classList.toggle('hover:bg-white', !active);
+                btn.classList.toggle('hover:text-gray-700', !active);
+            });
+        }
+
+        function filterByCategory(cat) {
+            currentCategory = cat;
+            updateChipStates();
+            applyFilters();
         }
 
         function applyFilters() {
-            const cutoff = computeCutoff(currentTimeFilter);
             const searchInput = document.getElementById('search-input');
             const q = searchInput ? searchInput.value.toLowerCase().trim() : '';
+            const filtering = currentCategory !== 'all' || q;
 
-            document.querySelectorAll('.news-row').forEach(row => {
-                const dateStr = row.dataset.date;
-                let dateOk = true;
-                if (dateStr && cutoff) dateOk = new Date(dateStr) >= cutoff;
-                let textOk = true;
-                if (q) {
-                    const hay = (row.dataset.title + ' ' + (row.dataset.source || '') + ' ' + (row.dataset.location || '')).toLowerCase();
-                    textOk = hay.includes(q);
+            document.querySelectorAll('.category-section').forEach(sec => {
+                const catOk = currentCategory === 'all' || sec.dataset.category === currentCategory;
+                let visible = 0;
+                if (catOk) {
+                    sec.querySelectorAll('.news-row').forEach(row => {
+                        let textOk = true;
+                        if (q) {
+                            const hay = (row.dataset.title + ' ' + (row.dataset.source || '') + ' ' + (row.dataset.location || '')).toLowerCase();
+                            textOk = hay.includes(q);
+                        }
+                        row.style.display = textOk ? '' : 'none';
+                        if (textOk) visible++;
+                    });
                 }
-                row.style.display = (dateOk && textOk) ? '' : 'none';
+                sec.style.display = catOk ? '' : 'none';
+                const countEl = sec.querySelector('.cat-count');
+                if (countEl && catOk) {
+                    const total = countEl.dataset.total;
+                    countEl.textContent = filtering ? `(${visible}/${total})` : `(${total})`;
+                }
             });
 
             // While filtering, expand all categories and hide toggle buttons; restore when cleared
-            const filtering = currentTimeFilter !== 'all' || q;
             document.querySelectorAll('.hidden-articles').forEach(el => {
                 el.classList.toggle('hidden', !filtering);
             });
@@ -488,32 +520,6 @@
                     btn.classList.remove('hidden');
                 }
             });
-
-            // Update category counts (after expansion so offsetParent is accurate)
-            document.querySelectorAll('.category-section').forEach(sec => {
-                const visible = [...sec.querySelectorAll('.news-row')].filter(r => r.offsetParent !== null).length;
-                const countEl = sec.querySelector('.cat-count');
-                if (!countEl) return;
-                const total = countEl.dataset.total;
-                countEl.textContent = filtering ? `(${visible}/${total})` : `(${total})`;
-            });
-        }
-
-        function filterByTime(period) {
-            currentTimeFilter = period;
-
-            // Update button states
-            document.querySelectorAll('.tf-btn').forEach(btn => {
-                btn.classList.remove('bg-blue-500', 'text-white', 'shadow-sm');
-                btn.classList.add('text-gray-500');
-            });
-            const activeBtn = document.getElementById('tf-' + period);
-            if (activeBtn) {
-                activeBtn.classList.add('bg-blue-500', 'text-white', 'shadow-sm');
-                activeBtn.classList.remove('text-gray-500');
-            }
-
-            applyFilters();
         }
 
         // ===================== Last-Updated Ticker =====================
@@ -541,6 +547,7 @@
                     const row = document.querySelector('.news-row[data-id="' + safeId + '"]');
                     if (row) row.classList.add('selected');
                 }
+                buildCategoryChips();
                 applyFilters();
             }
         });
