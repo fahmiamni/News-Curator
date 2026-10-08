@@ -6,6 +6,7 @@ from datetime import datetime
 from typing import List, Optional
 
 import feedparser
+import requests
 from bs4 import BeautifulSoup
 
 from config import RSS_FEEDS, RSS_MAX_PER_FEED
@@ -57,6 +58,58 @@ def _entry_origin_url(entry) -> str:
     return entry.get("link", "")
 
 
+_OG_IMAGE_CACHE: dict = {}
+
+
+def _resolve_google_news_url(url: str) -> str:
+    """Decode a news.google.com redirect link to the real publisher URL (cached)."""
+    if url in _OG_IMAGE_CACHE:
+        return _OG_IMAGE_CACHE[url]
+    decoded = ""
+    try:
+        from googlenewsdecoder import gnewsdecoder
+        result = gnewsdecoder(url, interval=1)
+        if isinstance(result, dict) and result.get("success"):
+            decoded = result.get("decoded_url", "") or ""
+    except Exception:
+        pass
+    _OG_IMAGE_CACHE[url] = decoded
+    return decoded
+
+
+def _fetch_og_image(url: str) -> str:
+    """Fallback: fetch the article page and extract og:image / twitter:image."""
+    if not url or not url.startswith("http"):
+        return ""
+    if "news.google.com" in url:
+        url = _resolve_google_news_url(url)
+        if not url:
+            return ""
+    if url in _OG_IMAGE_CACHE:
+        return _OG_IMAGE_CACHE[url]
+    og_image = ""
+    try:
+        resp = requests.get(
+            url,
+            timeout=8,
+            allow_redirects=True,
+            headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"},
+        )
+        if resp.ok:
+            soup = BeautifulSoup(resp.text[:100_000], "html.parser")
+            for attr in (("property", "og:image"),
+                         ("property", "og:image:secure_url"),
+                         ("name", "twitter:image")):
+                tag = soup.find("meta", attrs={attr[0]: attr[1]})
+                if tag and tag.get("content", "").strip():
+                    og_image = tag["content"].strip()
+                    break
+    except Exception:
+        pass
+    _OG_IMAGE_CACHE[url] = og_image
+    return og_image
+
+
 def _make_article(entry, is_local: bool, feed_publisher: Optional[str]) -> Optional[NewsArticle]:
     url = entry.get("link", "")
     title = (entry.get("title") or "").strip()
@@ -72,6 +125,9 @@ def _make_article(entry, is_local: bool, feed_publisher: Optional[str]) -> Optio
         media_thumb = entry.get("media_thumbnail")
         if media_thumb and isinstance(media_thumb, list) and media_thumb[0].get("url"):
             image_url = media_thumb[0]["url"]
+
+    if not image_url:
+        image_url = _fetch_og_image(url)
 
     snippet_words = description.split()[:15]
     snippet = " ".join(snippet_words) + "..." if snippet_words else ""
